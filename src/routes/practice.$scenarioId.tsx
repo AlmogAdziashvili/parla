@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router"
+import {
+  Link,
+  createFileRoute,
+  notFound,
+  useNavigate,
+} from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import {
+  CheckCircle2,
+  CircleDashed,
   LoaderCircle,
   Mic,
   MicOff,
@@ -78,6 +85,11 @@ function ConversationPage({
   scenario: NonNullable<ReturnType<typeof getScenario>>
   transcriptEndRef: { current: HTMLDivElement | null }
 }) {
+  const [achievedOutcomes, setAchievedOutcomes] = useState<number[]>([])
+  const onUpdateCriteriaStatus = useCallback(({ ids }: { ids: number[] }) => {
+    setAchievedOutcomes(normalizeAchievedOutcomes(ids, scenario.outcomes.length))
+  }, [])
+
   const {
     conversationId,
     endConversation,
@@ -91,7 +103,7 @@ function ConversationPage({
     status,
     toggleMute,
     transcript,
-  } = useElevenLabsConversation(scenario)
+  } = useElevenLabsConversation(scenario, onUpdateCriteriaStatus)
   const [processingStage, setProcessingStage] = useState<
     "idle" | "ending" | "analyzing" | "saving"
   >("idle")
@@ -110,7 +122,10 @@ function ConversationPage({
   }, [hasAutoStarted, isConfigured, onAutoStarted, startConversation])
 
   useEffect(() => {
-    transcriptEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
+    transcriptEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "end",
+    })
   }, [transcript.length, transcriptEndRef])
 
   useEffect(() => {
@@ -255,8 +270,16 @@ function ConversationPage({
         title={`Live roleplay: ${scenario.title}`}
         description="Parla starts an ElevenLabs voice session for this scenario and streams the transcript into the conversation panel in real time."
         actions={
-          <Button asChild variant="outline" size="lg" className="rounded-full px-6">
-            <Link to="/scenarios/$scenarioId" params={{ scenarioId: scenario.id }}>
+          <Button
+            asChild
+            variant="outline"
+            size="lg"
+            className="rounded-full px-6"
+          >
+            <Link
+              to="/scenarios/$scenarioId"
+              params={{ scenarioId: scenario.id }}
+            >
               Preview briefing
             </Link>
           </Button>
@@ -295,7 +318,10 @@ function ConversationPage({
                 </p>
                 <div className="mt-3 space-y-3 text-foreground">
                   <div className="flex flex-wrap gap-2">
-                    <Badge variant={statusTone} className="rounded-full px-3 py-1">
+                    <Badge
+                      variant={statusTone}
+                      className="rounded-full px-3 py-1"
+                    >
                       Connection: {formatStatusLabel(status)}
                     </Badge>
                     <Badge variant="outline" className="rounded-full px-3 py-1">
@@ -306,11 +332,6 @@ function ConversationPage({
                           : formatModeLabel(mode)}
                     </Badge>
                   </div>
-                  <p className="text-sm text-muted-foreground">
-                    {conversationId
-                      ? `Conversation ID: ${conversationId}`
-                      : "The conversation ID appears once ElevenLabs confirms the live session."}
-                  </p>
                 </div>
               </div>
             </CardContent>
@@ -318,17 +339,68 @@ function ConversationPage({
 
           <Card className="rounded-[2rem] border border-foreground/10 bg-foreground text-background">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-xl tracking-tight text-background">
-                <Sparkles className="size-5" />
-                Live hints
-              </CardTitle>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <CardTitle className="flex items-center gap-2 text-xl tracking-tight text-background">
+                  <Sparkles className="size-5" />
+                  Live criteria status
+                </CardTitle>
+                <Badge
+                  variant="secondary"
+                  className="rounded-full border-0 bg-background/10 px-3 py-1 text-background"
+                >
+                  {achievedOutcomes.length}/{scenario.outcomes.length} done
+                </Badge>
+              </div>
             </CardHeader>
-            <CardContent className="space-y-3 text-sm leading-6 text-background/75">
-              <p>Use one complete sentence before asking for repetition.</p>
+            <CardContent className="space-y-4 text-sm leading-6 text-background/75">
               <p>
-                Keep tone natural and concise if the scenario is time-sensitive.
+                The conversation agent updates this checklist live as each success
+                criterion is satisfied.
               </p>
-              <p>Say the final vowel clearly when confirming key nouns.</p>
+              <div className="space-y-3">
+                {scenario.outcomes.map((outcome, index) => {
+                  const criterionNumber = index + 1
+                  const isCompleted = achievedOutcomes.includes(criterionNumber)
+
+                  return (
+                    <div
+                      key={outcome}
+                      className={`rounded-[1.25rem] border px-4 py-3 transition-colors ${
+                        isCompleted
+                          ? "border-emerald-300/35 bg-emerald-400/12 text-background"
+                          : "border-background/15 bg-background/5"
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        {isCompleted ? (
+                          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-200" />
+                        ) : (
+                          <CircleDashed className="mt-0.5 size-4 shrink-0 text-background/55" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-medium tracking-[0.18em] text-background/55 uppercase">
+                              Criterion {criterionNumber}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.14em] ${
+                                isCompleted
+                                  ? "bg-emerald-200/20 text-emerald-100"
+                                  : "bg-background/10 text-background/65"
+                              }`}
+                            >
+                              {isCompleted ? "Done" : "Watching"}
+                            </span>
+                          </div>
+                          <p className="mt-2 text-sm leading-6 text-background/82">
+                            {outcome}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -356,7 +428,7 @@ function ConversationPage({
             </div>
           </CardHeader>
           <CardContent className="space-y-5">
-            {processingError ?? error ? (
+            {(processingError ?? error) ? (
               <div className="rounded-[1.5rem] border border-destructive/20 bg-destructive/10 p-4 text-sm text-destructive">
                 <div className="flex items-start gap-3">
                   <TriangleAlert className="mt-0.5 size-4 shrink-0" />
@@ -370,7 +442,9 @@ function ConversationPage({
                 <div className="flex items-start gap-3">
                   <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" />
                   <div className="space-y-1">
-                    <p className="font-medium">{getProcessingTitle(processingStage)}</p>
+                    <p className="font-medium">
+                      {getProcessingTitle(processingStage)}
+                    </p>
                     <p className="text-muted-foreground">
                       {getProcessingDescription(processingStage)}
                     </p>
@@ -414,7 +488,11 @@ function ConversationPage({
                 disabled={!isLive || isProcessing}
                 onClick={toggleMute}
               >
-                {micMuted ? <Mic className="size-4" /> : <MicOff className="size-4" />}
+                {micMuted ? (
+                  <Mic className="size-4" />
+                ) : (
+                  <MicOff className="size-4" />
+                )}
                 {micMuted ? "Unmute" : "Mute"}
               </Button>
               <Button
@@ -431,7 +509,9 @@ function ConversationPage({
                 ) : (
                   <PhoneOff className="size-4" />
                 )}
-                {isProcessing ? getProcessingButtonLabel(processingStage) : "End conversation"}
+                {isProcessing
+                  ? getProcessingButtonLabel(processingStage)
+                  : "End conversation"}
               </Button>
               {!isLive ? (
                 <Button
@@ -565,4 +645,15 @@ function getProcessingButtonLabel(
     default:
       return "Processing"
   }
+}
+
+function normalizeAchievedOutcomes(outcomes: number[], totalOutcomes: number) {
+  return Array.from(
+    new Set(
+      outcomes.filter(
+        (outcome) =>
+          Number.isInteger(outcome) && outcome >= 1 && outcome <= totalOutcomes
+      )
+    )
+  ).sort((left, right) => left - right)
 }

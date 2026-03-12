@@ -9,6 +9,12 @@ export const save = mutation({
     score: v.number(),
     strengths: v.array(v.string()),
     corrections: v.array(v.string()),
+    messageCorrections: v.array(
+      v.object({
+        originalIndex: v.number(),
+        correction: v.string(),
+      })
+    ),
     transcript: v.array(
       v.object({
         speaker: v.string(),
@@ -29,6 +35,7 @@ export const save = mutation({
       score: args.score,
       strengths: args.strengths,
       corrections: args.corrections,
+      messageCorrections: args.messageCorrections,
       transcript: args.transcript,
       createdAt: args.createdAt,
     }

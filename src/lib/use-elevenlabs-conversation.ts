@@ -30,10 +30,14 @@ function buildScenarioPrompt(scenario: Scenario) {
     `Your role: ${scenario.agentRole}`,
     `Objective: ${scenario.objective}`,
     `Language focus: ${scenario.focus.join(", ")}`,
-    `Success outcomes: ${scenario.outcomes.join("; ")}`,
+    "Success outcomes:",
+    scenario.outcomes
+      .map((outcome, index) => `${index + 1}. ${outcome}`)
+      .join("\n"),
     `Coaching note: ${scenario.coachingTip}`,
     "Stay in character, speak natural Italian, and keep turns concise enough for spoken practice.",
     "If the learner struggles, help without breaking roleplay unless clarity is necessary.",
+    "When one of the success outcomes is met, call the updateCriteriaStatus tool with the list of outcomes that have been achieved so far. For example, if the learner has met the first and third outcomes, call updateCriteriaStatus with {ids: [1, 3]}",
   ].join("\n")
 }
 
@@ -72,15 +76,23 @@ function getErrorMessage(error: unknown) {
   return "Unable to start the ElevenLabs conversation."
 }
 
-export function useElevenLabsConversation(scenario: Scenario) {
-  const [transcript, setTranscript] = useState<Array<ConversationTranscriptEntry>>([])
+export function useElevenLabsConversation(
+  scenario: Scenario,
+  onUpdateCriteriaStatus: ({ ids }: { ids: number[] }) => void
+) {
+  const [transcript, setTranscript] = useState<
+    Array<ConversationTranscriptEntry>
+  >([])
   const [micMuted, setMicMuted] = useState(false)
   const [mode, setMode] = useState<Mode>("listening")
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [hasEnded, setHasEnded] = useState(false)
 
-  const scenarioPrompt = useMemo(() => buildScenarioPrompt(scenario), [scenario])
+  const scenarioPrompt = useMemo(
+    () => buildScenarioPrompt(scenario),
+    [scenario]
+  )
 
   const conversation = useConversation({
     micMuted,
@@ -126,6 +138,7 @@ export function useElevenLabsConversation(scenario: Scenario) {
     setHasEnded(false)
     setTranscript([])
     setConversationId(null)
+    onUpdateCriteriaStatus({ ids: [] })
 
     try {
       await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -143,6 +156,9 @@ export function useElevenLabsConversation(scenario: Scenario) {
             textOnly: false,
           },
         },
+        clientTools: {
+          updateCriteriaStatus: onUpdateCriteriaStatus,
+        },
       })
 
       setConversationId(nextConversationId)
@@ -151,7 +167,14 @@ export function useElevenLabsConversation(scenario: Scenario) {
       setError(getErrorMessage(nextError))
       return null
     }
-  }, [conversation, conversationId, scenario.id, scenario.opener, scenarioPrompt])
+  }, [
+    conversation,
+    conversationId,
+    onUpdateCriteriaStatus,
+    scenario.id,
+    scenario.opener,
+    scenarioPrompt,
+  ])
 
   const endConversation = useCallback(async () => {
     setHasEnded(true)

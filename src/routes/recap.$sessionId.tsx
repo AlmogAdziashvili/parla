@@ -118,6 +118,12 @@ function RecapPage() {
 
   const scenario = getScenario(scenarios, recap.scenarioId)
   const transcript = recap.transcript ?? []
+  const messageCorrections = (recap.messageCorrections ?? []).filter(
+    (item) => transcript[item.originalIndex]
+  )
+  const messageCorrectionsByIndex = new Map(
+    messageCorrections.map((item) => [item.originalIndex, item.correction])
+  )
 
   if (!scenario) {
     throw notFound()
@@ -194,11 +200,17 @@ function RecapPage() {
             <CardTitle className="text-xl tracking-tight">Strengths</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm leading-6 text-muted-foreground">
-            {recap.strengths.map((item) => (
-              <div key={item} className="rounded-[1.25rem] bg-muted p-4">
-                {item}
+            {recap.strengths.length > 0 ? (
+              recap.strengths.map((item) => (
+                <div key={item} className="rounded-[1.25rem] bg-muted p-4">
+                  {item}
+                </div>
+              ))
+            ) : (
+              <div className="rounded-[1.25rem] bg-muted p-4">
+                No strong pattern stood out clearly enough to call out in this round.
               </div>
-            ))}
+            )}
           </CardContent>
         </Card>
 
@@ -209,14 +221,20 @@ function RecapPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm leading-6 text-muted-foreground">
-            {recap.corrections.map((item) => (
-              <div key={item} className="rounded-[1.25rem] bg-muted p-4">
-                <div className="flex items-start gap-3">
-                  <CheckCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <span>{item}</span>
+            {recap.corrections.length > 0 ? (
+              recap.corrections.map((item) => (
+                <div key={item} className="rounded-[1.25rem] bg-muted p-4">
+                  <div className="flex items-start gap-3">
+                    <CheckCheck className="mt-0.5 size-4 shrink-0 text-primary" />
+                    <span>{item}</span>
+                  </div>
                 </div>
+              ))
+            ) : (
+              <div className="rounded-[1.25rem] bg-muted p-4">
+                No high-priority correction stood out in this round.
               </div>
-            ))}
+            )}
           </CardContent>
         </Card>
       </section>
@@ -224,27 +242,48 @@ function RecapPage() {
       <section>
         <Card className="rounded-[2rem] border border-foreground/10 bg-background/85">
           <CardHeader>
-            <CardTitle className="text-xl tracking-tight">
-              Conversation transcript
-            </CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <CardTitle className="text-xl tracking-tight">
+                Conversation transcript
+              </CardTitle>
+              {messageCorrections.length > 0 ? (
+                <p className="text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase">
+                  {messageCorrections.length} inline rewrite{messageCorrections.length === 1 ? "" : "s"}
+                </p>
+              ) : null}
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
             {transcript.length > 0 ? (
-              transcript.map((turn, index) => (
-                <div
-                  key={`${turn.speaker}-${index}`}
-                  className={`rounded-[1.5rem] p-4 ${
-                    turn.speaker === "You" ? "bg-primary/10" : "bg-muted"
-                  }`}
-                >
-                  <p className="text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase">
-                    {turn.speaker}
-                  </p>
-                  <p className="mt-2 text-sm leading-6 text-foreground">
-                    {turn.text}
-                  </p>
-                </div>
-              ))
+              transcript.map((turn, index) => {
+                const messageCorrection = messageCorrectionsByIndex.get(index)
+
+                return (
+                  <div
+                    key={`${turn.speaker}-${index}`}
+                    className={`rounded-[1.5rem] p-4 ${
+                      turn.speaker === "You" ? "bg-primary/10" : "bg-muted"
+                    }`}
+                  >
+                    <p className="text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase">
+                      {turn.speaker}
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-foreground">
+                      {turn.text}
+                    </p>
+                    {messageCorrection ? (
+                      <div className="mt-3 rounded-[1rem] border border-foreground/10 bg-background/80 px-3 py-2.5">
+                        <p className="text-[11px] font-medium tracking-[0.18em] text-muted-foreground uppercase">
+                          Suggested correction
+                        </p>
+                        <p className="mt-1.5 text-sm leading-6 text-foreground">
+                          {messageCorrection}
+                        </p>
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })
             ) : (
               <div className="rounded-[1.5rem] bg-muted p-5 text-sm leading-6 text-muted-foreground">
                 This session recap was saved before transcript storage was enabled, so the full conversation text is not available here.

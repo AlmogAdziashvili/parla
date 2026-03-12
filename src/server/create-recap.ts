@@ -24,8 +24,17 @@ const recapRequestSchema = z.object({
 
 const recapSchema = z.object({
   score: z.number().min(0).max(100),
-  strengths: z.array(z.string().min(1)).min(2).max(4),
-  corrections: z.array(z.string().min(1)).min(2).max(4),
+  strengths: z.array(z.string().min(1)).min(1).max(3),
+  corrections: z.array(z.string().min(1)).max(3),
+  messageCorrections: z
+    .array(
+      z.object({
+        originalIndex: z.number().int().min(0),
+        correction: z.string().min(1),
+      })
+    )
+    .max(4)
+    .default([]),
 })
 
 function getConvexUrl() {
@@ -38,7 +47,65 @@ function getTranscriptText(
     text: string
   }>
 ) {
-  return transcript.map((turn) => `${turn.speaker}: ${turn.text}`).join("\n")
+  return transcript
+    .map((turn, index) => `[${index}] ${turn.speaker}: ${turn.text}`)
+    .join("\n")
+}
+
+function normalizeRecapList(items: string[], maxItems: number) {
+  return Array.from(
+    new Set(items.map((item) => item.trim()).filter(Boolean))
+  ).slice(0, maxItems)
+}
+
+function normalizeMessageCorrections(
+  messageCorrections: Array<{
+    originalIndex: number
+    correction: string
+  }>,
+  transcript: Array<{
+    speaker: string
+    text: string
+  }>
+) {
+  const learnerMessageIndexes = new Set(
+    transcript.flatMap((turn, index) =>
+      turn.speaker === "You" && turn.text.trim() ? [index] : []
+    )
+  )
+  const seenIndexes = new Set<number>()
+
+  return messageCorrections
+    .map((item) => ({
+      originalIndex: item.originalIndex,
+      correction: item.correction.trim(),
+    }))
+    .filter(
+      (item) =>
+        learnerMessageIndexes.has(item.originalIndex) &&
+        item.correction.length > 0 &&
+        !seenIndexes.has(item.originalIndex) &&
+        seenIndexes.add(item.originalIndex) === undefined
+    )
+    .slice(0, 4)
+}
+
+function normalizeRecapOutput(
+  output: z.infer<typeof recapSchema>,
+  transcript: Array<{
+    speaker: string
+    text: string
+  }>
+) {
+  return {
+    score: output.score,
+    strengths: normalizeRecapList(output.strengths, 3),
+    corrections: normalizeRecapList(output.corrections, 3),
+    messageCorrections: normalizeMessageCorrections(
+      output.messageCorrections,
+      transcript
+    ),
+  }
 }
 
 export const createRecap = createServerFn({ method: "POST" })
@@ -62,7 +129,7 @@ export const createRecap = createServerFn({ method: "POST" })
           schema: recapSchema,
         }),
         system:
-          "You review language-learning roleplay conversations. Return concise, specific coaching output only.",
+          "You review language-learning roleplay conversations. Be candid, concise, and proportionate. Do not inflate praise and do not invent corrections for tiny slips that would sound natural in speech.",
         prompt: [
           `Scenario title: ${data.scenarioTitle ?? data.scenarioId}`,
           `Objective: ${data.objective ?? "Unknown"}`,
@@ -70,22 +137,27 @@ export const createRecap = createServerFn({ method: "POST" })
           `Agent role: ${data.agentRole ?? "Unknown"}`,
           "Analyze the conversation and produce:",
           "- a score from 0 to 100",
-          "- 2 to 4 strengths that describe what the learner did well",
-          "- 2 to 4 corrections that are specific, actionable, and phrased naturally",
+          "- 1 to 3 strengths, only when the learner clearly did something well; keep them specific and avoid cheerleading language",
+          "- 0 to 3 corrections, only for mistakes or misses that materially affect grammar, clarity, word choice, or task completion",
+          "- messageCorrections: an array of targeted rewrites for specific learner messages that genuinely need correction; use the transcript index as originalIndex and return [] when none are needed",
+          "Ignore tiny slips, punctuation, casing, filler words, or phrasing differences that would still sound natural in live speech.",
+          "Prefer fewer stronger points over padded lists.",
           "Base your response only on the transcript below.",
           "Transcript:",
           getTranscriptText(data.transcript),
         ].join("\n\n"),
       })
+      const normalizedOutput = normalizeRecapOutput(output, data.transcript)
 
       const convex = new ConvexHttpClient(convexUrl)
 
       await convex.mutation(anyApi.sessionRecaps.save, {
         id: data.conversationId,
         scenarioId: data.scenarioId,
-        score: output.score,
-        strengths: output.strengths,
-        corrections: output.corrections,
+        score: normalizedOutput.score,
+        strengths: normalizedOutput.strengths,
+        corrections: normalizedOutput.corrections,
+        messageCorrections: normalizedOutput.messageCorrections,
         transcript: data.transcript,
         createdAt: Date.now(),
       })

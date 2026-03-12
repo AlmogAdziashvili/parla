@@ -37,6 +37,10 @@ export type SessionRecap = {
   score: number
   strengths: Array<string>
   corrections: Array<string>
+  messageCorrections?: Array<{
+    originalIndex: number
+    correction: string
+  }>
   transcript?: Array<{
     speaker: string
     text: string

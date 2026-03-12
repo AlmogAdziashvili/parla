@@ -32,11 +32,12 @@ function ScenarioDetailPage() {
   const { isPending, scenarios } = useScenariosData()
   const { recaps: scenarioHistory } = useSessionRecapHistoryByScenario(scenarioId)
   const scenario = getScenario(scenarios, scenarioId)
-  const chartData = scenarioHistory.map((recap, index) => ({
+  const orderedScenarioHistory = [...scenarioHistory].sort(compareSessionRecaps)
+  const chartData = orderedScenarioHistory.map((recap, index) => ({
     session: index + 1,
     score: recap.score,
-    shortDate: formatShortDate(recap.createdAt),
-    fullDate: formatLongDate(recap.createdAt),
+    shortDate: formatChartShortDate(recap.createdAt, index + 1),
+    fullDate: formatChartLongDate(recap.createdAt, index + 1),
   }))
 
   if (isPending) {
@@ -213,12 +214,12 @@ function ScenarioDetailPage() {
                 </p>
               </div>
               <Badge variant="outline" className="rounded-full px-3 py-1">
-                {scenarioHistory.length} sessions
+                {orderedScenarioHistory.length} sessions
               </Badge>
             </div>
           </CardHeader>
           <CardContent className="space-y-5">
-            {scenarioHistory.length > 0 ? (
+            {orderedScenarioHistory.length > 0 ? (
               <>
                 <div className="grid gap-3 md:grid-cols-3">
                   <div className="rounded-[1.25rem] bg-muted p-4">
@@ -226,7 +227,7 @@ function ScenarioDetailPage() {
                       Latest
                     </p>
                     <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
-                      {scenarioHistory.at(-1)?.score ?? 0}%
+                      {orderedScenarioHistory.at(-1)?.score ?? 0}%
                     </p>
                   </div>
                   <div className="rounded-[1.25rem] bg-muted p-4">
@@ -234,7 +235,7 @@ function ScenarioDetailPage() {
                       Best
                     </p>
                     <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
-                      {Math.max(...scenarioHistory.map((recap) => recap.score))}%
+                      {Math.max(...orderedScenarioHistory.map((recap) => recap.score))}%
                     </p>
                   </div>
                   <div className="rounded-[1.25rem] bg-muted p-4">
@@ -242,7 +243,7 @@ function ScenarioDetailPage() {
                       Attempts
                     </p>
                     <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
-                      {scenarioHistory.length}
+                      {orderedScenarioHistory.length}
                     </p>
                   </div>
                 </div>
@@ -250,7 +251,7 @@ function ScenarioDetailPage() {
                 <ScenarioScoreChart data={chartData} />
 
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                  {scenarioHistory.slice(-4).reverse().map((recap) => (
+                  {orderedScenarioHistory.slice(-4).reverse().map((recap) => (
                     <Link
                       key={recap.id}
                       to="/recap/$sessionId"
@@ -258,7 +259,7 @@ function ScenarioDetailPage() {
                       className="rounded-[1.25rem] bg-muted p-4 transition hover:bg-muted/80"
                     >
                       <p className="text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase">
-                        {formatShortDate(recap.createdAt)}
+                        {formatLongDate(recap.createdAt)}
                       </p>
                       <p className="mt-2 text-xl font-semibold tracking-tight text-foreground">
                         {recap.score}%
@@ -306,11 +307,12 @@ function ScenarioScoreChart({
         <LineChart accessibilityLayer data={data} margin={{ left: 8, right: 8, top: 12 }}>
           <CartesianGrid vertical={false} />
           <XAxis
-            dataKey="shortDate"
+            dataKey="session"
             tickLine={false}
             axisLine={false}
             tickMargin={10}
             minTickGap={24}
+            tickFormatter={(_, index) => data[index]?.shortDate ?? ""}
           />
           <YAxis
             domain={[0, 100]}
@@ -320,6 +322,9 @@ function ScenarioScoreChart({
             width={28}
           />
           <ChartTooltip
+            formatter={(value) =>
+              typeof value === "number" ? `${value}%` : value
+            }
             content={
               <ChartTooltipContent
                 labelFormatter={(_, payload) => payload?.[0]?.payload?.fullDate}
@@ -365,4 +370,39 @@ function formatLongDate(createdAt?: number) {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(createdAt)
+}
+
+function formatChartShortDate(createdAt: number | undefined, session: number) {
+  if (!createdAt) {
+    return `Session ${session}`
+  }
+
+  return formatShortDate(createdAt)
+}
+
+function formatChartLongDate(createdAt: number | undefined, session: number) {
+  if (!createdAt) {
+    return `Session ${session}`
+  }
+
+  return formatLongDate(createdAt)
+}
+
+function compareSessionRecaps(
+  left: { createdAt?: number },
+  right: { createdAt?: number }
+) {
+  if (left.createdAt && right.createdAt) {
+    return left.createdAt - right.createdAt
+  }
+
+  if (left.createdAt) {
+    return -1
+  }
+
+  if (right.createdAt) {
+    return 1
+  }
+
+  return 0
 }
