@@ -11,10 +11,12 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   getFeaturedScenarios,
+  getBestScoreByScenarioId,
   getScenarioCategories,
   levels,
 } from "@/lib/parla-content"
 import { useScenariosData } from "@/lib/scenario-data"
+import { useAllSessionRecaps } from "@/lib/session-recap-data"
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -27,8 +29,10 @@ export const Route = createFileRoute("/")({
 
 function App() {
   const { scenarios } = useScenariosData()
+  const { recaps } = useAllSessionRecaps()
   const featuredScenarios = getFeaturedScenarios(scenarios)
   const scenarioCategories = getScenarioCategories(scenarios)
+  const bestScoreByScenarioId = getBestScoreByScenarioId(recaps)
 
   return (
     <AppShell className="space-y-10 pb-8">
@@ -158,7 +162,11 @@ function App() {
         />
         <div className="grid gap-4 lg:grid-cols-3">
           {featuredScenarios.map((scenario) => (
-            <ScenarioCard key={scenario.id} scenario={scenario} />
+            <ScenarioCard
+              key={scenario.id}
+              scenario={scenario}
+              highestScore={bestScoreByScenarioId[scenario.id]}
+            />
           ))}
         </div>
       </section>

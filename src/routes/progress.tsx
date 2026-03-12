@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import {
   featuredScenarioIds,
+  getLevelAverageScore,
   getLevelCoverage,
   getScenario,
   levels,
@@ -83,6 +84,11 @@ function ProgressPage() {
           <CardContent className="space-y-5">
             {levels.map((level) => {
               const coverage = getLevelCoverage(scenarios, allRecaps, level.id)
+              const { averageScore, scoredScenarios } = getLevelAverageScore(
+                scenarios,
+                allRecaps,
+                level.id
+              )
 
               return (
                 <div key={level.id} className="space-y-2">
@@ -97,6 +103,9 @@ function ProgressPage() {
                   <Progress value={coverage.completion} className="h-2" />
                   <p className="text-xs text-muted-foreground">
                     {coverage.completedScenarios} of {coverage.totalScenarios} linked scenarios completed
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Average score: {averageScore === null ? "-" : `${averageScore}%`} from each scenario's best result across {scoredScenarios} scenario{scoredScenarios === 1 ? "" : "s"}
                   </p>
                 </div>
               )

@@ -8,8 +8,13 @@ import {
 import { ScenarioCard } from "@/components/parla/cards"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { getLevel, getScenariosByLevel } from "@/lib/parla-content"
+import {
+  getBestScoreByScenarioId,
+  getLevel,
+  getScenariosByLevel,
+} from "@/lib/parla-content"
 import { useScenariosData } from "@/lib/scenario-data"
+import { useAllSessionRecaps } from "@/lib/session-recap-data"
 
 export const Route = createFileRoute("/levels/$levelId")({
   component: LevelDetailPage,
@@ -19,12 +24,14 @@ function LevelDetailPage() {
   const { levelId } = Route.useParams()
   const level = getLevel(levelId)
   const { scenarios } = useScenariosData()
+  const { recaps } = useAllSessionRecaps()
 
   if (!level) {
     throw notFound()
   }
 
   const levelScenarios = getScenariosByLevel(scenarios, level.id)
+  const bestScoreByScenarioId = getBestScoreByScenarioId(recaps)
 
   return (
     <AppShell className="space-y-8 pb-8">
@@ -46,7 +53,11 @@ function LevelDetailPage() {
         />
         <div className="grid gap-4 xl:grid-cols-3">
           {levelScenarios.map((scenario) => (
-            <ScenarioCard key={scenario.id} scenario={scenario} />
+            <ScenarioCard
+              key={scenario.id}
+              scenario={scenario}
+              highestScore={bestScoreByScenarioId[scenario.id]}
+            />
           ))}
         </div>
       </section>

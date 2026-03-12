@@ -4,8 +4,12 @@ import { AppShell, PageIntro } from "@/components/parla/app-shell"
 import { ScenarioCard } from "@/components/parla/cards"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { getScenarioCategories } from "@/lib/parla-content"
+import {
+  getBestScoreByScenarioId,
+  getScenarioCategories,
+} from "@/lib/parla-content"
 import { useScenariosData } from "@/lib/scenario-data"
+import { useAllSessionRecaps } from "@/lib/session-recap-data"
 
 export const Route = createFileRoute("/scenarios/")({
   head: () => ({
@@ -16,7 +20,9 @@ export const Route = createFileRoute("/scenarios/")({
 
 function ScenariosPage() {
   const { isPending, scenarios } = useScenariosData()
+  const { recaps } = useAllSessionRecaps()
   const scenarioCategories = getScenarioCategories(scenarios)
+  const bestScoreByScenarioId = getBestScoreByScenarioId(recaps)
 
   return (
     <AppShell className="space-y-8 pb-8">
@@ -55,6 +61,7 @@ function ScenariosPage() {
             <ScenarioCard
               key={scenario.id}
               scenario={scenario}
+              highestScore={bestScoreByScenarioId[scenario.id]}
               cta="Start conversation"
             />
           ))

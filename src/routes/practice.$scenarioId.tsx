@@ -87,7 +87,9 @@ function ConversationPage({
 }) {
   const [achievedOutcomes, setAchievedOutcomes] = useState<number[]>([])
   const onUpdateCriteriaStatus = useCallback(({ ids }: { ids: number[] }) => {
-    setAchievedOutcomes(normalizeAchievedOutcomes(ids, scenario.outcomes.length))
+    setAchievedOutcomes((previously) =>
+      [...previously, ...normalizeAchievedOutcomes(ids, scenario.outcomes.length)]
+    )
   }, [])
 
   const {
@@ -354,8 +356,8 @@ function ConversationPage({
             </CardHeader>
             <CardContent className="space-y-4 text-sm leading-6 text-background/75">
               <p>
-                The conversation agent updates this checklist live as each success
-                criterion is satisfied.
+                The conversation agent updates this checklist live as each
+                success criterion is satisfied.
               </p>
               <div className="space-y-3">
                 {scenario.outcomes.map((outcome, index) => {
@@ -383,7 +385,7 @@ function ConversationPage({
                               Criterion {criterionNumber}
                             </span>
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.14em] ${
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium tracking-[0.14em] uppercase ${
                                 isCompleted
                                   ? "bg-emerald-200/20 text-emerald-100"
                                   : "bg-background/10 text-background/65"

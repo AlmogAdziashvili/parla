@@ -22,19 +22,20 @@ const recapRequestSchema = z.object({
     .min(1),
 })
 
+const messageCorrectionSchema = z.object({
+  originalIndex: z.number().int().min(0),
+  correction: z.string().min(1),
+})
+
 const recapSchema = z.object({
   score: z.number().min(0).max(100),
   strengths: z.array(z.string().min(1)).min(1).max(3),
   corrections: z.array(z.string().min(1)).max(3),
-  messageCorrections: z
-    .array(
-      z.object({
-        originalIndex: z.number().int().min(0),
-        correction: z.string().min(1),
-      })
-    )
-    .max(4)
-    .default([]),
+  messageCorrections: z.array(messageCorrectionSchema).max(4).default([]),
+})
+
+const messageCorrectionsOnlySchema = z.object({
+  messageCorrections: z.array(messageCorrectionSchema).max(4).default([]),
 })
 
 function getConvexUrl() {
@@ -49,6 +50,21 @@ function getTranscriptText(
 ) {
   return transcript
     .map((turn, index) => `[${index}] ${turn.speaker}: ${turn.text}`)
+    .join("\n")
+}
+
+function getLearnerTranscriptText(
+  transcript: Array<{
+    speaker: string
+    text: string
+  }>
+) {
+  return transcript
+    .flatMap((turn, index) =>
+      turn.speaker === "You" && turn.text.trim()
+        ? [`[${index}] ${turn.text}`]
+        : []
+    )
     .join("\n")
 }
 
@@ -80,14 +96,76 @@ function normalizeMessageCorrections(
       originalIndex: item.originalIndex,
       correction: item.correction.trim(),
     }))
-    .filter(
-      (item) =>
-        learnerMessageIndexes.has(item.originalIndex) &&
-        item.correction.length > 0 &&
-        !seenIndexes.has(item.originalIndex) &&
-        seenIndexes.add(item.originalIndex) === undefined
-    )
+    .filter((item) => {
+      if (!learnerMessageIndexes.has(item.originalIndex)) {
+        return false
+      }
+
+      if (item.correction.length === 0 || seenIndexes.has(item.originalIndex)) {
+        return false
+      }
+
+      seenIndexes.add(item.originalIndex)
+      return true
+    })
     .slice(0, 4)
+}
+
+async function generateFallbackMessageCorrections({
+  ollama,
+  modelId,
+  transcript,
+  scenarioId,
+  scenarioTitle,
+  objective,
+  learnerRole,
+  agentRole,
+  corrections,
+}: {
+  ollama: ReturnType<typeof createOllama>
+  modelId: string
+  transcript: Array<{
+    speaker: string
+    text: string
+  }>
+  scenarioId: string
+  scenarioTitle?: string
+  objective?: string
+  learnerRole?: string
+  agentRole?: string
+  corrections: string[]
+}) {
+  const learnerTranscript = getLearnerTranscriptText(transcript)
+
+  if (!learnerTranscript) {
+    return []
+  }
+
+  const { output } = await generateText({
+    model: ollama.chat(modelId),
+    output: Output.object({
+      schema: messageCorrectionsOnlySchema,
+    }),
+    system:
+      "You extract targeted rewrites for a language-learning conversation. Review only learner messages. Return up to 4 concise rewrites for messages that materially need improvement. Do not rewrite tiny slips that sound natural in speech. Prefer 1 or 2 strong rewrites over returning none when a clear grammar, clarity, word-choice, or task-completion problem is present.",
+    prompt: [
+      `Scenario title: ${scenarioTitle ?? scenarioId}`,
+      `Objective: ${objective ?? "Unknown"}`,
+      `Learner role: ${learnerRole ?? "Unknown"}`,
+      `Agent role: ${agentRole ?? "Unknown"}`,
+      corrections.length > 0
+        ? `Earlier recap corrections:\n${corrections.map((item) => `- ${item}`).join("\n")}`
+        : "Earlier recap corrections: none",
+      "Return messageCorrections only for learner messages shown below. Each item must use the exact transcript index as originalIndex.",
+      "If any correction above maps to a learner message, include a rewrite for that message unless the issue is too minor for live speech.",
+      "Learner messages:",
+      learnerTranscript,
+      "Full transcript for context:",
+      getTranscriptText(transcript),
+    ].join("\n\n"),
+  })
+
+  return normalizeMessageCorrections(output.messageCorrections, transcript)
 }
 
 function normalizeRecapOutput(
@@ -139,7 +217,9 @@ export const createRecap = createServerFn({ method: "POST" })
           "- a score from 0 to 100",
           "- 1 to 3 strengths, only when the learner clearly did something well; keep them specific and avoid cheerleading language",
           "- 0 to 3 corrections, only for mistakes or misses that materially affect grammar, clarity, word choice, or task completion",
-          "- messageCorrections: an array of targeted rewrites for specific learner messages that genuinely need correction; use the transcript index as originalIndex and return [] when none are needed",
+          "- messageCorrections: an array of targeted rewrites for specific learner (Marked 'You') messages that genuinely need correction; use the transcript index as originalIndex and return [] when none are needed",
+          "- when you list any correction that clearly maps to a learner message, include the corresponding messageCorrections entry instead of leaving it empty",
+          "- be slightly proactive: if the learner made a material mistake in a specific message, prefer returning a rewrite for that message",
           "Ignore tiny slips, punctuation, casing, filler words, or phrasing differences that would still sound natural in live speech.",
           "Prefer fewer stronger points over padded lists.",
           "Base your response only on the transcript below.",
@@ -147,7 +227,36 @@ export const createRecap = createServerFn({ method: "POST" })
           getTranscriptText(data.transcript),
         ].join("\n\n"),
       })
-      const normalizedOutput = normalizeRecapOutput(output, data.transcript)
+      let normalizedOutput = normalizeRecapOutput(output, data.transcript)
+
+      const hasLearnerMessages = data.transcript.some(
+        (turn) => turn.speaker === "You" && turn.text.trim()
+      )
+      const shouldRequestFallbackMessageCorrections =
+        hasLearnerMessages &&
+        normalizedOutput.messageCorrections.length === 0 &&
+        (normalizedOutput.corrections.length > 0 || normalizedOutput.score < 95)
+
+      if (shouldRequestFallbackMessageCorrections) {
+        const fallbackMessageCorrections = await generateFallbackMessageCorrections({
+          ollama,
+          modelId,
+          transcript: data.transcript,
+          scenarioId: data.scenarioId,
+          scenarioTitle: data.scenarioTitle,
+          objective: data.objective,
+          learnerRole: data.learnerRole,
+          agentRole: data.agentRole,
+          corrections: normalizedOutput.corrections,
+        })
+
+        if (fallbackMessageCorrections.length > 0) {
+          normalizedOutput = {
+            ...normalizedOutput,
+            messageCorrections: fallbackMessageCorrections,
+          }
+        }
+      }
 
       const convex = new ConvexHttpClient(convexUrl)
 

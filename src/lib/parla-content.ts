@@ -131,3 +131,54 @@ export function getLevelCoverage(
     totalScenarios,
   }
 }
+
+export function getLevelAverageScore(
+  scenarios: Array<Scenario>,
+  recaps: Array<SessionRecap>,
+  levelId: LevelId
+) {
+  const levelScenarioIds = new Set(
+    getScenariosByLevel(scenarios, levelId).map((scenario) => scenario.id)
+  )
+  const bestScoreByScenario = new Map<string, number>()
+
+  recaps.forEach((recap) => {
+    if (!levelScenarioIds.has(recap.scenarioId)) {
+      return
+    }
+
+    const currentBest = bestScoreByScenario.get(recap.scenarioId)
+
+    if (currentBest === undefined || recap.score > currentBest) {
+      bestScoreByScenario.set(recap.scenarioId, recap.score)
+    }
+  })
+
+  const bestScores = Array.from(bestScoreByScenario.values())
+
+  if (bestScores.length === 0) {
+    return {
+      averageScore: null,
+      scoredScenarios: 0,
+    }
+  }
+
+  return {
+    averageScore: Math.round(
+      bestScores.reduce((total, score) => total + score, 0) / bestScores.length
+    ),
+    scoredScenarios: bestScores.length,
+  }
+}
+
+export function getBestScoreByScenarioId(recaps: Array<SessionRecap>) {
+  return recaps.reduce<Record<string, number>>((bestScores, recap) => {
+    const currentBest = bestScores[recap.scenarioId]
+
+    if (currentBest === undefined || recap.score > currentBest) {
+      bestScores[recap.scenarioId] = recap.score
+    }
+
+    return bestScores
+  }, {})
+}

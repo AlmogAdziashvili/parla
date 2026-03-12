@@ -38,6 +38,7 @@ function buildScenarioPrompt(scenario: Scenario) {
     "Stay in character, speak natural Italian, and keep turns concise enough for spoken practice.",
     "If the learner struggles, help without breaking roleplay unless clarity is necessary.",
     "When one of the success outcomes is met, call the updateCriteriaStatus tool with the list of outcomes that have been achieved so far. For example, if the learner has met the first and third outcomes, call updateCriteriaStatus with {ids: [1, 3]}",
+    "Always call the updateCriteriaStatus tool as soon as an outcome is met, before the next message in the conversation.",
   ].join("\n")
 }
 
