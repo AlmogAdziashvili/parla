@@ -7,7 +7,7 @@ import {
 } from "@/components/parla/app-shell"
 import { ScenarioCard } from "@/components/parla/cards"
 import { Badge } from "@/components/ui/badge"
-croimport {
+import {
   getBestScoreByScenarioId,
   getLevel,
   getScenariosByLevel,
